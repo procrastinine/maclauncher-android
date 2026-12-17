@@ -58,6 +58,9 @@ export function preparePthreadAttributes({bionicSource,build,pthreadSource,shimS
  pthread=pthread.slice(0,attributesStart)+`    pthread_attr_t da;
     int rc=pthread_attr_init(&da);
     if(rc)return px(rc);
+    // Klepton's guest-thread QoS goes on the attributes first; an explicit guest scheduling policy replaces it.
+    qos_class_t qos=guest_thread_qos();
+    if(qos!=QOS_CLASS_UNSPECIFIED)pthread_attr_set_qos_class_np(&da,qos,0);
     tramp *t=calloc(1,sizeof(*t));
     if(!t){pthread_attr_destroy(&da);return 12;}
     rc=klj_thread_attributes(&da,ga,&t->attributes);
