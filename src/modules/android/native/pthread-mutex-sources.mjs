@@ -9,7 +9,8 @@ export function prepareMutexOwnership(source) {
  const region=(start,end,replacement)=>{const first=source.indexOf(start),last=source.indexOf(end,first);if(first<0||last<0)throw Error('Pinned mutex region changed: '+start);source=source.slice(0,first)+replacement+'\n'+source.slice(last);};
  region('// ---------- mutexes: address-keyed map ----------','// ---------- condition variables:',
   '#include '+JSON.stringify(path.join(directory,'pthread-mutex-map.h'))+'\n#define MTX_MAP_SIZE 262144 /* Existing condition registry; not a mutex capacity. */\n');
- region('// The host mutex behind an entry. Separate from the lookup','static pthread_rwlock_t *rwl','');
+ // The original mutex map ends where its address-keyed rwlock section begins.
+ region('// The host mutex behind an entry. Separate from the lookup','// ---------- rwlocks: address-keyed, for the mutex map\'s reason ----------','');
  region('int klb_pthread_mutex_init(void *m,','static int thread_is_alive(',fs.readFileSync(path.join(directory,'pthread-mutex-calls.inc'),'utf8'));
  replace('    if (atomic_fetch_add(&said, 1) >= 8) return;',
   '    if (atomic_load(&said) >= 8 || atomic_fetch_add(&said, 1) >= 8) return;');
