@@ -1068,7 +1068,7 @@
       "id": "klepton",
       "repository": "https://github.com/shinyquagsire23/Klepton",
       "path": "src/external/klepton",
-      "revision": "1fe7e6caf6bb8bc90c1a5e61d5b9bfc6e110fa32",
+      "revision": "365d21efe781bc2c5e4a95c1b85ed97d4f9ebfdf",
       "usage": "Native Android services linked into the module-owned Java host",
       "pinRefs": [
         {

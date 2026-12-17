@@ -15,14 +15,19 @@ export function prepareNativeSurfaceSources(klepton,build){
  prepareAudioCaptureSources(klepton,build);
  const replace=(text,from,to)=>{if(text.split(from).length!==2)throw Error('Pinned native lifecycle source changed: '+from);return text.replace(from,to);};
  let audio=fs.readFileSync(path.join(klepton,'runtime/media/kl_audio.c'),'utf8');
+ // Every guest output stream stays audible: sources mix into the device ring
+ // with their own cursors, and concurrent producers wait for the ring instead
+ // of discarding their buffers.
+ audio=replace(audio,'    g_mix_all  = kl_env_on("KL_AUDIO_MIX_SOURCES", 0);','    g_mix_all  = kl_env_on("KL_AUDIO_MIX_SOURCES", 1);');
+ audio=replace(audio,'    if (pthread_mutex_trylock(&g_write) != 0) { pace(sn, srate); return bytes; }','    pthread_mutex_lock(&g_write);');
  audio=replace(audio,'AURenderCallbackStruct cb = {render_cb, NULL};','AURenderCallbackStruct cb = {owned_render, NULL};');
  audio=replace(audio,'size_t kl_audio_write_src(const void *src, const void *pcm, size_t bytes) {','size_t kl_audio_write_src(const void *src, const void *pcm, size_t bytes) {\n    owned_note_source(src);');
  audio=replace(audio,'            if (nf > curw) atomic_store_explicit(&g_w, nf, memory_order_release);','            if (nf > curw) atomic_store_explicit(&g_w, nf, memory_order_release);\n            owned_audio_commit(here + take,written,frames);');
  const reset='    atomic_store(&g_w, 0); atomic_store(&g_r, 0);';
  if(audio.split(reset).length!==3)throw Error('Original audio device cursor resets changed');
  audio=audio.replaceAll(reset,'    owned_audio_reset_progress();\n'+reset);
- audio=replace(audio,'    if (g_wd_streak < 4 || (g_wd_streak % 20) == 0)',
-   '    if (!owned_recovery_begin(limit)) return;\n    if (g_wd_streak < 4 || (g_wd_streak % 20) == 0)');
+ audio=replace(audio,'    if (!g_playing)    { g_wd_streak = 0; return; }',
+   '    if (!g_playing)    { g_wd_streak = 0; return; }\n    if (!owned_recovery_begin(limit)) return;');
  audio=replace(audio,'    g_wd_streak++;\n    kl_audio_restart();',
    '    g_wd_streak++;\n    kl_audio_restart();\n    owned_recovery_end();');
  audio=replace(audio,'    pthread_setname_np("klepton-audio-watchdog");',
@@ -37,8 +42,6 @@ export function prepareNativeSurfaceSources(klepton,build){
  audio=replace(audio,'if (g_mic_open) { pthread_mutex_unlock(&g_mic_lock); return 0; }',
    'if (g_mic_open) { pthread_mutex_unlock(&g_mic_lock); return -1; }');
  let pthread=fs.readFileSync(path.join(klepton,'runtime/libc/kl_pthread.c'),'utf8');
- // Klepton PR #19: keep enough simultaneously live Bionic semaphores.
- pthread=replace(pthread,'#define KL_MAX_SEMS 1024','#define KL_MAX_SEMS 65536');
  pthread=prepareMutexOwnership(pthread);
  pthread=replace(pthread,'static void tsd_thread_exit(void *p) {\n    kl_tsd_slot *s = p;',
    'static void tsd_thread_exit(void *p) {\n    // A later Darwin TSD pass can clear the borrowed guest TP key. Restore\n    // the same retained native context before invoking original destructors.\n    kl_thread_init();\n    kl_tsd_slot *s = p;');
@@ -49,7 +52,7 @@ export function prepareNativeSurfaceSources(klepton,build){
  pthread=replace(pthread,'    void *r = t.fn(t.arg);\n    thread_unregister(pthread_self());\n    return r;','    void *r;\n    pthread_cleanup_push(klj_guest_thread_cleanup,NULL);\n    r = t.fn(t.arg);\n    pthread_cleanup_pop(1);\n    return r;');
  pthread=replace(pthread,'{ thread_unregister(pthread_self()); pthread_exit(r); }','{ if(klj_jni_request_thread_exit())return; klj_finish_guest_thread(); thread_unregister(pthread_self()); pthread_exit(r); }');
  let aaudio=adaptAAudioOwnership(adaptAudioCapture(fs.readFileSync(path.join(klepton,'runtime/media/kl_aaudio.c'),'utf8')));
- if(aaudio.split('kl_thread_init();').length!==3||aaudio.split('    return NULL;\n}').length!==3)throw Error('Pinned AAudio feeder source changed');
+ if(aaudio.split('kl_thread_init();').length!==3)throw Error('Pinned AAudio feeder source changed');
  aaudio=aaudio.replaceAll('kl_thread_init();','owned_feeding=s; kl_thread_init();');
  aaudio=audioActivity(aaudio,'s|is','AAUDIO_STREAM_STATE_STARTED','$->direction == AAUDIO_DIRECTION_OUTPUT');
  const files={'audio-source.c':audio,'pthread-source.c':pthread,'aaudio-source.c':aaudio};for(const [name,text]of Object.entries(files))writeChanged(path.join(build,name),text);

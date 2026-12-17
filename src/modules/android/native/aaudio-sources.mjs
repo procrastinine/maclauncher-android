@@ -26,11 +26,15 @@ export function adaptAAudioOwnership(source){
  const startAt=source.indexOf('static aaudio_result_t klaa_requestStart('),guardAt=source.indexOf(startGuard,startAt);
  if(guardAt<0)throw Error('Original AAudio start guard changed');
  source=source.slice(0,guardAt)+source.slice(guardAt).replace(startGuard,startGuard+`\n    // A callback can return STOP while its joinable feeder still owns a thread.\n    pthread_mutex_lock(&s->lock);\n    int reap=s->thread_live&&s->state==AAUDIO_STREAM_STATE_STOPPED;\n    pthread_mutex_unlock(&s->lock);\n    if(reap)klaa_stop_join(s);`);
- replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_pause();', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_pause();');
- replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_flush();', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_flush();');
+ // Mixed output streams share one device; only the last open stream pauses or flushes it.
+ replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_pause_src(s);', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_pause_src(s);');
+ replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_flush_src(s);', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_flush_src(s);');
  // Read/write on a released stream must not reach retired capture/staging data.
  source=source.replaceAll('if (!s || !buffer) return AAUDIO_ERROR_NULL;', 'if (!s || !buffer) return AAUDIO_ERROR_NULL;\n    if(s->resources_released)return AAUDIO_ERROR_INVALID_STATE;');
- if(source.split('kl_audio_write_src(s, pcm, bytes)').length!==3)throw Error('Original AAudio write owners changed');
- source=source.replaceAll('kl_audio_write_src(s, pcm, bytes)','klj_audio_source_write(s->output_progress,s,pcm,bytes,bytes/(size_t)frame_out)');
+ // The callback feeder and the blocking write hand the guest's own encoding to
+ // the device ring in frames of frame_in bytes.
+ let writes=0;
+ source=source.replace(/kl_audio_write_src\(s, (s->scratch|src), bytes\)/g,(_,buffer)=>{writes++;return `klj_audio_source_write(s->output_progress,s,${buffer},bytes,bytes/(size_t)frame_in)`;});
+ if(writes!==2)throw Error('Original AAudio write owners changed');
  return source;
 }

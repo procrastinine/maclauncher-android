@@ -385,7 +385,7 @@
 [submodule "dex2jvm"]
 	path = src/external/dex2jvm
 	url = https://github.com/kksimp/dex2jvm
-	maclauncher-revision = d2a3539ddb20f73a300aa3d280582c41ba687b66
+	maclauncher-revision = 6041373e6403cf4f742fd3198b8328c1bcc53b9b
 	maclauncher-role = source
 
 [submodule "dynarmic"]
@@ -403,7 +403,7 @@
 [submodule "klepton"]
 	path = src/external/klepton
 	url = https://github.com/shinyquagsire23/Klepton
-	maclauncher-revision = 1fe7e6caf6bb8bc90c1a5e61d5b9bfc6e110fa32
+	maclauncher-revision = 365d21efe781bc2c5e4a95c1b85ed97d4f9ebfdf
 	maclauncher-role = source
 
 [submodule "libffi"]

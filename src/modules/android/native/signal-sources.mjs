@@ -97,6 +97,12 @@ static void kl_sig_x18_tramp(int sig, siginfo_t *info, void *uctx) {`);
   const begin=source.indexOf('int klb_sigaction('),finish=source.indexOf('// ---------- uname ----------',begin);
   if(begin<0||finish<0)throw Error('Upstream sigaction unit changed');
   let action=source.slice(begin,finish);
+  // The complete Linux-to-Darwin signal and mask tables below replace the
+  // original's partial renumbering, so each value is converted once.
+  action=replace(action,'int klb_sigaction(int linux_sig, const bionic_sigaction *in, bionic_sigaction *old) {\n    struct sigaction d, o;\n    int sig = kl_sig_to_darwin(linux_sig);',
+   'int klb_sigaction(int sig, const bionic_sigaction *in, bionic_sigaction *old) {\n    int linux_sig = sig;\n    struct sigaction d, o;');
+  action=action.replaceAll('(sigset_t)kl_sigmask_to_darwin(in->mask)','(sigset_t)(in->mask & 0xFFFFFFFFu)');
+  action=replace(action,'        old->mask    = kl_sigmask_to_darwin(o.sa_mask);','        old->mask    = o.sa_mask;');
   action=replace(action,'    struct sigaction d, o;','    struct sigaction d, o;\n    if (sig >= 32 && sig <= 64) return klj_executable_signal_action(sig,in,old);\n    int host_sig = klj_signal_to_host(sig);\n    if (host_sig <= 0) { errno = EINVAL; return -1; }\n    void *previous_guest = g_guest_sig[host_sig].handler;\n    void *previous_restorer = g_guest_sig[host_sig].restorer;\n    uint32_t previous_flags = g_guest_sig[host_sig].flags;\n    int previous_native = g_guest_sig[host_sig].native_only;');
   action=replace(action,'    if (in) {',`    if (in) {
         struct sigaction original;
@@ -171,7 +177,7 @@ int klj_executable_signal_enable(void) {
 /** The original pthread and ppoll owners share exactly the same mask encoding. */
 export function prepareSignalCallers({pthread,slink}){
   let text=fs.readFileSync(pthread,'utf8');
-  text=replace(text,'px(pthread_kill(t, sig))','px(klj_signal_thread(t, sig))');
+  text=replace(text,'px(pthread_kill(t, kl_sig_to_darwin(sig)))','px(klj_signal_thread(t, sig))');
   const begin=text.indexOf('// Same names, different numbers, and the consequence is invisible:'),end=text.indexOf('// bionic takes the thread;',begin);
   if(begin<0||end<0)throw Error('Upstream pthread signal mask unit changed');
   text=text.slice(0,begin)+`int klb_pthread_sigmask(int how,const uint64_t *s,uint64_t *o) { return px(klj_signal_mask(how,s,o)); }

@@ -2,7 +2,15 @@ import fs from 'node:fs';import path from 'node:path';import crypto from 'node:c
 import {adaptRegistryBinding} from './registry-binding-source.mjs';
 const root=path.dirname(fileURLToPath(import.meta.url));
 export function prepareRegistrySource(vendor,build){
- const source=fs.readFileSync(path.join(vendor,'runtime/kl_dl.c'),'utf8'),hash=s=>crypto.createHash('sha256').update(s).digest('hex'),anchor='static int    g_nimgs = 0;';
+ let source=fs.readFileSync(path.join(vendor,'runtime/kl_dl.c'),'utf8');const hash=s=>crypto.createHash('sha256').update(s).digest('hex'),anchor='static int    g_nimgs = 0;';
+ // libandroid.so keeps one owner: the platform library namespace and its
+ // original-linker facade. The loader's separate synthetic handle is omitted.
+ for(const line of ['#include "kl_ndk.h"\n','           kl_ndk_claims(path)    ||\n',
+  '    // libandroid.so, the same shape as the AAudio line above: FMOD\'s Android\n    // file layer dlopens it by name rather than importing it, and there is no\n    // libandroid.so on disk to fall through to. See kl_ndk_dlopen.\n    void *ndk = kl_ndk_dlopen(path);\n    if (ndk) return ndk;\n',
+  '    if (kl_ndk_is_handle(handle)) return kl_ndk_sym(name);\n']){
+  if(source.split(line).length!==2)throw Error('Pinned native registry source changed');
+  source=source.replace(line,'');
+ }
  if(hash(source)!=='3e3638301ae96780b964793dedea7dc0caf40bc769e43a0530ed752d42cfdd42'||source.split(anchor).length!==2)throw Error('Pinned native registry source changed');
  let adapted='#include '+JSON.stringify(path.join(root,'native-import-registry.h'))+'\n'+'#include '+JSON.stringify(path.join(root,'library-registry.h'))+'\n#include '+JSON.stringify(path.join(root,'library-namespace.h'))+'\nstatic void klj_update_library_namespace(void);\n'+source;
  adapted='#include <dlfcn.h>\n'+['image-format.h','image-unwind.h','proc-maps.h','elf-tls.h'].map(name=>'#include '+JSON.stringify(path.join(root,name))).join('\n')+'\n'+adapted;
