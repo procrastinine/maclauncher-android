@@ -78,15 +78,17 @@ static aaudio_result_t owned_aaudio_release(klaa_stream *stream){
     stream->resources_released=1;
     pthread_mutex_unlock(&stream->lock);
     klaa_stop_join(stream);
+    klaa_deregister(stream);
     if(stream->direction==AAUDIO_DIRECTION_INPUT){
         if(--g_input_streams<=0)g_input_streams=0;
         klj_audio_capture_destroy(stream->capture);stream->capture=NULL;
     }else{
         klj_audio_source_retire(stream->output_progress,stream);
-        if(--g_open_streams<=0){g_open_streams=0;kl_audio_close();}
+        if(--g_open_streams<=0)g_open_streams=0;
+        kl_wav_close(stream->cap);stream->cap=NULL;
+        kl_audio_close_src(stream);
     }
     free(stream->scratch);stream->scratch=NULL;
-    free(stream->staging);stream->staging=NULL;
     pthread_mutex_lock(&stream->lock);
     stream->state=AAUDIO_STREAM_STATE_CLOSING;
     pthread_mutex_unlock(&stream->lock);

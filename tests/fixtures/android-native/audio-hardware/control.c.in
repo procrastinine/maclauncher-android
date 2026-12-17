@@ -31,6 +31,21 @@ static void nap_ms(unsigned ms){atomic_fetch_add(&naps,1);usleep(ms*1000);}
 static void watchdog(void){}
 static void dump_write(const float *samples,size_t count){(void)samples;(void)count;}
 static void owned_note_source(const void *source){(void)source;}
+typedef enum {KL_AUDIO_S16,KL_AUDIO_F32} kl_audio_fmt;
+typedef struct {const void *tag;const char *name;unsigned rate,ch;kl_audio_fmt fmt;unsigned long writes,silent;int peak;uint64_t lit_ns;} kl_src;
+static pthread_mutex_t g_prod=PTHREAD_MUTEX_INITIALIZER,g_write=PTHREAD_MUTEX_INITIALIZER;
+static kl_audio_fmt g_in_fmt=KL_AUDIO_S16;
+static float *g_inbuf;
+static size_t g_inbuf_samples;
+static int g_dump_armed;
+// Every source is mixed (KL_AUDIO_MIX_SOURCES), so arbitration admits each writer.
+static kl_src *src_find(const void *tag){(void)tag;return NULL;}
+static int arbitrate(kl_src *source,int peak){(void)source;(void)peak;return 1;}
+static void pace(size_t frames,unsigned rate){(void)frames;(void)rate;abort();}
+static unsigned kl_audio_fmt_bytes(kl_audio_fmt fmt){return fmt==KL_AUDIO_S16?2:4;}
+static void kl_audio_to_float(kl_audio_fmt fmt,const void *pcm,float *out,size_t count){
+ assert(fmt==KL_AUDIO_S16);const int16_t *in=pcm;for(size_t i=0;i<count;i++)out[i]=in[i]/32768.0f;
+}
 enum {AAUDIO_DIRECTION_OUTPUT,AAUDIO_DIRECTION_INPUT};
 typedef struct {
  pthread_mutex_t lock;

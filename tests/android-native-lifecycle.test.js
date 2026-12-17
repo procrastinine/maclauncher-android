@@ -53,10 +53,12 @@ int main(void){
  int slots[4096];
  for(int i=0;i<4096;i++){assert(klb_sem_init(&slots[i],0,0)==0);for(int j=0;j<i;j++)assert(slots[j]!=slots[i]);}
  for(int i=0;i<4096;i++){assert(klb_sem_post(&slots[i])==0);assert(klb_sem_trywait(&slots[i])==0);assert(klb_sem_trywait(&slots[i])==-1&&errno==EAGAIN);}
+ int stale=slots[0];
  for(int i=0;i<4096;i++)assert(klb_sem_destroy(&slots[i])==0&&slots[i]==0);
- int next=atomic_load(&g_nsems);
+ unsigned next=g_sem_high;
  for(int i=0;i<4096;i++)assert(klb_sem_init(&slots[i],0,0)==0);
- assert(atomic_load(&g_nsems)==next);
+ assert(g_sem_high==next);
+ assert(klb_sem_post(&stale)==-1&&errno==EINVAL);
  for(int i=0;i<4096;i++)assert(klb_sem_destroy(&slots[i])==0);
  puts("PASS 4096 simultaneous Bionic semaphores, counts and slot reuse");
 }

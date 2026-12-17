@@ -4,7 +4,7 @@ export function adaptAAudioOwnership(source){
  const callbacks='    klaa_error_cb error_cb;  void *error_user;';
  if(source.split(callbacks).length!==3)throw Error('Original AAudio callback owners changed');
  source=source.replaceAll(callbacks,callbacks+'\n    KljAAudioCallback owned_callbacks[3];\n    void (*presentation_cb)(void *,void *); void *presentation_user;\n    int32_t content_spatialized;');
- replace('    int32_t buffer_size;', '    int32_t content_type,usage,privacy_sensitive,capture_policy;\n    KljAudioSourceProgress *output_progress;\n    _Atomic int resources_released;\n    int32_t buffer_size;');
+ replace('    int32_t buffer_size;', '    KljAudioSourceProgress *output_progress;\n    _Atomic int resources_released;\n    int32_t buffer_size;');
  replace('} klaa_stream;', '} klaa_stream;\nstatic aaudio_result_t owned_aaudio_release(klaa_stream *s);');
  replace('    unsigned long callbacks, frames;', '    _Atomic unsigned long callbacks, frames;');
  replace('    b->sharing_mode     = 1;               // AAUDIO_SHARING_MODE_SHARED', '    b->sharing_mode     = 1;               // AAUDIO_SHARING_MODE_SHARED\n    b->content_type=2; b->usage=1; b->capture_policy=1;\n    b->privacy_sensitive=-1;');
@@ -26,6 +26,9 @@ export function adaptAAudioOwnership(source){
  const startAt=source.indexOf('static aaudio_result_t klaa_requestStart('),guardAt=source.indexOf(startGuard,startAt);
  if(guardAt<0)throw Error('Original AAudio start guard changed');
  source=source.slice(0,guardAt)+source.slice(guardAt).replace(startGuard,startGuard+`\n    // A callback can return STOP while its joinable feeder still owns a thread.\n    pthread_mutex_lock(&s->lock);\n    int reap=s->thread_live&&s->state==AAUDIO_STREAM_STATE_STOPPED;\n    pthread_mutex_unlock(&s->lock);\n    if(reap)klaa_stop_join(s);`);
+ // The owned pause keeps queued PCM and the sole-producer guard; the original
+ // definition becomes the declaration the function table binds to.
+ replace('static aaudio_result_t klaa_requestPause(klaa_stream *s) {\n    if (!s) return AAUDIO_ERROR_NULL;\n    klaa_stop_join(s);\n    pthread_mutex_lock(&s->lock);\n    s->state = AAUDIO_STREAM_STATE_PAUSED;\n    pthread_mutex_unlock(&s->lock);\n    return AAUDIO_OK;\n}', 'static aaudio_result_t klaa_requestPause(klaa_stream *s);');
  // Mixed output streams share one device; only the last open stream pauses or flushes it.
  replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_pause_src(s);', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_pause_src(s);');
  replace('if (s->direction != AAUDIO_DIRECTION_INPUT) kl_audio_flush_src(s);', 'if (s->direction != AAUDIO_DIRECTION_INPUT && g_open_streams==1) kl_audio_flush_src(s);');

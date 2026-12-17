@@ -20,6 +20,16 @@ export function prepareNativeSurfaceSources(klepton,build){
  // of discarding their buffers.
  audio=replace(audio,'    g_mix_all  = kl_env_on("KL_AUDIO_MIX_SOURCES", 0);','    g_mix_all  = kl_env_on("KL_AUDIO_MIX_SOURCES", 1);');
  audio=replace(audio,'    if (pthread_mutex_trylock(&g_write) != 0) { pace(sn, srate); return bytes; }','    pthread_mutex_lock(&g_write);');
+ // The mixed device belongs to every open source: one source's pause, flush or
+ // close reaches it only when no other source remains, and the tagged entry
+ // points keep the owned play, open and close boundaries.
+ audio=replace(audio,'int kl_audio_open_src_fmt(const void *tag, const char *name,','static int owned_audio_shared(const void *tag);\nstatic void owned_audio_play(void);\nstatic void owned_audio_close(void);\nstatic int owned_audio_open(unsigned rate, unsigned channels, kl_audio_fmt fmt);\n\nint kl_audio_open_src_fmt(const void *tag, const char *name,');
+ audio=replace(audio,'    if (defer) return 0;\n    return sink_open(rate, channels, fmt);','    if (defer) return 0;\n    return owned_audio_open(rate, channels, fmt);');
+ audio=replace(audio,'    if (g_owner == tag) g_owner = NULL;     // the survivor can claim on its next lit buffer\n    pthread_mutex_unlock(&g_prod);\n    if (owned) kl_audio_close();',
+   '    if (g_owner == tag) g_owner = NULL;     // the survivor can claim on its next lit buffer\n    if (g_mix_all && g_nsrc > 0) owned = 0;\n    pthread_mutex_unlock(&g_prod);\n    if (owned) owned_audio_close();');
+ audio=replace(audio,'void kl_audio_play_src(const void *tag)  { if (!g_owner || g_owner == tag) kl_audio_play(); }','void kl_audio_play_src(const void *tag)  { if (!g_owner || g_owner == tag) owned_audio_play(); }');
+ audio=replace(audio,'void kl_audio_pause_src(const void *tag) { if (!g_owner || g_owner == tag) kl_audio_pause(); }','void kl_audio_pause_src(const void *tag) { if (owned_audio_shared(tag)) return; if (!g_owner || g_owner == tag) kl_audio_pause(); }');
+ audio=replace(audio,'void kl_audio_flush_src(const void *tag) { if (!g_owner || g_owner == tag) kl_audio_flush(); }','void kl_audio_flush_src(const void *tag) { if (owned_audio_shared(tag)) return; if (!g_owner || g_owner == tag) kl_audio_flush(); }');
  audio=replace(audio,'AURenderCallbackStruct cb = {render_cb, NULL};','AURenderCallbackStruct cb = {owned_render, NULL};');
  audio=replace(audio,'size_t kl_audio_write_src(const void *src, const void *pcm, size_t bytes) {','size_t kl_audio_write_src(const void *src, const void *pcm, size_t bytes) {\n    owned_note_source(src);');
  audio=replace(audio,'            if (nf > curw) atomic_store_explicit(&g_w, nf, memory_order_release);','            if (nf > curw) atomic_store_explicit(&g_w, nf, memory_order_release);\n            owned_audio_commit(here + take,written,frames);');
@@ -36,7 +46,7 @@ export function prepareNativeSurfaceSources(klepton,build){
    '        if (atomic_load_explicit(&owned_recovery_pending,memory_order_acquire)) break;\n        if (!atomic_load_explicit(&owned_watchdog_running,memory_order_acquire)) {\n            owned_recovery_writer=1; watchdog(); owned_recovery_writer=0;\n        }\n        if (now_ns() > deadline)');
  audio=replace(audio,'static int              g_mic_enabled;','static _Atomic int      g_mic_enabled;');
  audio=replace(audio,'AudioDeviceID dev = 0; UInt32 dsz = sizeof dev;\n    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &da, 0, NULL, &dsz, &dev) == noErr && dev)',
-   'AudioDeviceID dev = atomic_load_explicit(&owned_capture_device,memory_order_acquire);\n    if (!dev) goto fail;\n    if (dev)');
+   '(void)da;\n    AudioDeviceID dev = atomic_load_explicit(&owned_capture_device,memory_order_acquire);\n    if (!dev) goto fail;\n    if (dev)');
  audio=replace(audio,'pthread_mutex_lock(&g_mic_lock);\n    // Idempotent:',
    'pthread_mutex_lock(&g_mic_lock);\n    if (!g_mic_enabled) { pthread_mutex_unlock(&g_mic_lock); return -1; }\n    // Idempotent:');
  audio=replace(audio,'if (g_mic_open) { pthread_mutex_unlock(&g_mic_lock); return 0; }',

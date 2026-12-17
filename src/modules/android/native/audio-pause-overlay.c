@@ -62,6 +62,21 @@ static void owned_note_source(const void *source){
 #undef kl_audio_write_src
 #undef kl_audio_mic_read_i16
 
+static int owned_audio_shared(const void *tag){
+    pthread_mutex_lock(&g_prod);
+    int shared=g_mix_all&&g_nsrc>(src_find(tag)?1:0);
+    pthread_mutex_unlock(&g_prod);return shared;
+}
+void kl_audio_play(void);
+void kl_audio_close(void);
+static void owned_audio_play(void){kl_audio_play();}
+static void owned_audio_close(void){kl_audio_close();}
+static int owned_audio_open(unsigned rate,unsigned channels,kl_audio_fmt fmt){
+    pthread_mutex_lock(&g_wlock);
+    int result=sink_open(rate,channels,fmt);
+    pthread_mutex_unlock(&g_wlock);return result;
+}
+
 // Only a stale device needs lifecycle locking. Re-read its heartbeat after
 // acquiring producer ownership: another recovery or a resumed callback can
 // already have made the original observation obsolete.
