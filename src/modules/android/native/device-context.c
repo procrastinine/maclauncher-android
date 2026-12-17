@@ -1,8 +1,11 @@
 #include "device-context.h"
+#include "guest-paths.h"
 #include "jni-invocation.h"
 #include "kl_jni.h"
+#include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -75,6 +78,18 @@ static const char *device_string(const char *key){
 const char *kl_driver_target_name(void){return device_string("package");}
 const char *klj_guest_package(void){return device_string("package");}
 const char *kl_jni_guest_package(void){return klj_guest_package();}
+/* Android's OBB directory is Android/obb/<package> on primary storage. It resolves
+ * through the same storage namespace as Context.getObbDir(), once the package is known. */
+const char *kl_jni_obb_dir(void){
+    static _Atomic(char *) directory;
+    char *known=atomic_load_explicit(&directory,memory_order_acquire);if(known)return known;
+    const char *package=klj_guest_package();char guest[PATH_MAX],mapped[PATH_MAX];
+    if(!package||!*package||snprintf(guest,sizeof(guest),"/storage/emulated/0/Android/obb/%s",package)>=(int)sizeof(guest))return "";
+    const char *host=klj_mapped_guest_path(guest,mapped,sizeof(mapped));
+    char *made=strdup(host?host:guest);if(!made)return "";
+    if(!atomic_compare_exchange_strong_explicit(&directory,&known,made,memory_order_acq_rel,memory_order_acquire)){free(made);return known;}
+    return made;
+}
 void kl_jni_guest_version(long *code,const char **name){
     if(name)*name=device_string("versionName");
     if(!code)return;
