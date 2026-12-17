@@ -2,7 +2,7 @@
 // Format: AOSP androidfw/ResourceTypes.h (ResXMLTree and ResStringPool).
 const ANDROID = "http://schemas.android.com/apk/res/android";
 const NONE = 0xffffffff;
-const INSPECTION_VERSION = 10;
+const INSPECTION_VERSION = 11;
 const LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, strings: 32768, nodes: 8192, attributes: 256, depth: 64 });
 
 function readBinaryManifest(bytes) {
@@ -134,7 +134,7 @@ function inspectManifest(document) {
   }
   const applications = document.children.filter(node => node.name === "application");
   if (applications.length !== 1) invalid();
-  const app = applications[0], launchers = [];
+  const app = applications[0], launchCandidates = [new Map(), new Map(), new Map()];
   const unknownProcess = Symbol("uninspected process");
   const processOf = (owner, fallback) => {
     const value = attribute(owner, "process") || fallback;
@@ -162,10 +162,17 @@ function inspectManifest(document) {
       className(attribute(node, "name")) === target) && !attribute(document, "split", false)) invalid();
     for (const filter of activity.children.filter(node => node.name === "intent-filter")) {
       const main = filter.children.some(node => node.name === "action" && attribute(node, "name") === "android.intent.action.MAIN");
-      const launcher = filter.children.some(node => node.name === "category" && attribute(node, "name") === "android.intent.category.LAUNCHER");
-      if (main && launcher && !launchers.some(item => item.name === declared)) launchers.push({ name: declared, activity: target });
+      if (!main) continue;
+      const categories = filter.children.filter(node => node.name === "category").map(node => attribute(node, "name"));
+      const priority = categories.includes("android.intent.category.LAUNCHER") ? 0 :
+        categories.includes("android.intent.category.INFO") ? 1 : 2;
+      if (priority === 0 || attribute(activity, "exported") !== false)
+        launchCandidates[priority].set(declared, { name: declared, activity: target });
     }
   }
+  // Preserve the ordinary launcher list when present. Legacy or hidden
+  // launch entries can use an INFO activity, then another MAIN activity.
+  const launchers = [...(launchCandidates.find(entries => entries.size) ?? launchCandidates[0]).values()];
   const sdk = document.children.find(node => node.name === "uses-sdk");
   const versionName = attribute(document, "versionName"), label = attribute(app, "label");
   // Preserve the distinction between an inspected absence and data requiring
