@@ -24,7 +24,7 @@ export function prepareLooperSource(klepton, build) {
   replace('static void kl_looper_key_init(void) { pthread_key_create(&g_looper_key, NULL); }',`static void kl_ALooper_release(kl_looper *l);
 static void kl_looper_thread_exit(void *value) { kl_ALooper_release(value); }
 static void kl_looper_key_init(void) { pthread_key_create(&g_looper_key, kl_looper_thread_exit); }`);
-  replace('fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL, 0) | O_NONBLOCK);','fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL, 0) | O_NONBLOCK);\n    fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC);');
+  replace('fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL, 0) | O_NONBLOCK);\n    l->wake_r = p[0];','fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL, 0) | O_NONBLOCK);\n    fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC);\n    l->wake_r = p[0];');
   replace('pthread_setspecific(g_looper_key, l);','if (pthread_setspecific(g_looper_key, l)) { close(p[0]); close(p[1]); pthread_mutex_destroy(&l->lock); free(l); return NULL; }');
   const releaseStart=source.indexOf('static void kl_ALooper_release(kl_looper *l) {'),releaseEnd=source.indexOf('\nstatic void kl_ALooper_wake',releaseStart);
   if(releaseStart<0||releaseEnd<0)throw Error('Pinned Klepton looper release changed');
