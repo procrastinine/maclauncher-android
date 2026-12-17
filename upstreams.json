@@ -1026,7 +1026,7 @@
       "id": "dex2jvm",
       "repository": "https://github.com/kksimp/dex2jvm",
       "path": "src/external/dex2jvm",
-      "revision": "d2a3539ddb20f73a300aa3d280582c41ba687b66",
+      "revision": "6041373e6403cf4f742fd3198b8328c1bcc53b9b",
       "usage": "DEX converter with module-owned native-loading redirects and metadata export",
       "pinRefs": [
         {
