@@ -180,11 +180,11 @@ static aaudio_result_t klaa_requestPause(klaa_stream *stream) {
     if(stream->state!=AAUDIO_STREAM_STATE_STARTED&&stream->state!=AAUDIO_STREAM_STATE_STARTING){
         pthread_mutex_unlock(&stream->lock);return AAUDIO_ERROR_INVALID_STATE;
     }
-    // The pinned sink mixes outputs globally, so it cannot pause one of two
-    // streams independently. Refuse before mutating either producer or sink.
-    if(g_open_streams!=1){pthread_mutex_unlock(&stream->lock);return AAUDIO_ERROR_UNAVAILABLE;}
-    int paused=kl_audio_pause_exclusive(stream);
-    if(paused!=1){pthread_mutex_unlock(&stream->lock);return paused<0?AAUDIO_ERROR_INTERNAL:AAUDIO_ERROR_UNAVAILABLE;}
+    // A sole producer holds its queued PCM in the stopped device. On a device
+    // shared with other sources only this stream stops producing; the mixed
+    // device keeps playing the others.
+    int paused=g_open_streams==1?kl_audio_pause_exclusive(stream):0;
+    if(paused<0){pthread_mutex_unlock(&stream->lock);return AAUDIO_ERROR_INTERNAL;}
     int live=stream->thread_live;pthread_t thread=stream->thread;
     klj_audio_activity_transition(3,stream->state==AAUDIO_STREAM_STATE_STARTED,0);
     stream->state=AAUDIO_STREAM_STATE_PAUSING;stream->running=0;
